@@ -7,7 +7,14 @@ between two phones through a Google Sheet in your own Google Drive.
 ## What's in this folder
 - `index.html`: the whole app
 - `sw.js`, `manifest.webmanifest`, `icon-*.png`: offline use and home-screen install
-- `Code.gs`: the Google Apps Script that turns a Google Sheet into the sync hub
+- `Code.gs`: the Google Apps Script that turns a Google Sheet into the sync hub,
+  and lets Siri and Alexa add entries
+- `VOICE-SETUP.md`: how to set up "Hey Siri, Snuggles" and "Alexa, ask baby snuggles"
+- `alexa/`: the two files the Alexa setup uses
+
+Only the app files go on GitHub: `index.html`, `sw.js`, `manifest.webmanifest`
+and the icons. `Code.gs` and `alexa/` are pasted into Google and Amazon instead;
+never put a copy with your real SECRET on GitHub.
 
 ---------------------------------------------------------------------------
 ## Step 1. Make the Google Sheet (one of you, about 5 minutes)
@@ -61,6 +68,14 @@ GitHub Pages or Cloudflare Pages work the same way.
 Done. Each phone shows "Synced just now" under the baby's name.
 
 ---------------------------------------------------------------------------
+## Speak to log
+Tap "Speak to log" on the Home screen, tap the microphone and say what happened,
+for example "sleep from 4 pm to 6 pm" or "40 ml formula and a wet diaper at 8:20".
+Check the list, then tap Save. Typing works too, as does the microphone key on the
+phone's keyboard. On Android, long-press the Snuggles icon and pick "Speak" to open
+it directly. The phone's speech service (Google on Android, Apple on iPhone) turns
+your voice into text; Snuggles reads the text on the phone.
+
 ## How syncing behaves
 - Sync runs when the app opens, about 2 seconds after any entry or edit, and
   every 30 seconds while the app is open. Phones can't sync while the app is

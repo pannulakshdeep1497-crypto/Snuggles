@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Snuggles">
 <title>Snuggles</title>
+<meta name="claude:search" content="A calm, mobile-first newborn baby log for sleep, feeds, pumping, diapers, medicine and appointments. Parents tap big buttons or speak a sentence to log entries, then review a timeline and daily charts. Warm night-light theme for 3 a.m. use. Similar to a baby tracker app.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
@@ -125,6 +126,24 @@ main { overflow-y: auto; padding: 6px 16px 16px; -webkit-overflow-scrolling: tou
 .tile.on { background: var(--c); color: var(--on-accent); }
 .tile.on svg.i { color: var(--on-accent); }
 .tile:active, .btn:active { transform: scale(.97); }
+/* Speak to log */
+.speak-bar { grid-column: 1 / -1; min-height: 54px; border-radius: 18px; border: 2px solid var(--line); background: var(--surface); color: var(--ink);
+  display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 700; font-size: 1.05rem; }
+.speak-bar svg.i { color: var(--sleep); width: 26px; height: 26px; }
+.btn.big.mic { flex-direction: row; gap: 12px; min-height: 76px; }
+.mic svg.i { width: 32px; height: 32px; }
+.mic[aria-pressed="true"] { animation: listen 1.4s ease-in-out infinite; }
+@keyframes listen { 50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--c) 30%, transparent); } }
+.say-list { list-style: none; margin: 0; padding: 0; background: var(--surface); border-radius: 20px; box-shadow: var(--shadow); }
+.say-list li { display: grid; grid-template-columns: 28px 1fr; gap: 4px 10px; align-items: center; padding: 12px 14px; }
+.say-list li + li { border-top: 1px solid var(--line); }
+.say-list svg.i { color: var(--c); width: 26px; height: 26px; }
+.say-list .d { display: block; color: var(--soft); font-size: .92rem; }
+.say-acts { grid-column: 2; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.say-note { border-radius: 14px; padding: 10px 12px; background: var(--surface2); margin: 0; }
+.say-note[hidden] { display: none; }
+.say-examples { list-style: none; margin: 4px 0; padding: 0; }
+.say-examples .link { text-align: left; min-height: 40px; }
 
 /* ---------- Buttons, chips, forms ---------- */
 .btn { min-height: 56px; border-radius: 16px; border: 2px solid var(--line); background: var(--surface); font-weight: 700; font-size: 1.08rem; padding: 8px 16px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
@@ -507,7 +526,8 @@ const ICON = {
   more: '<path d="M12 5v14M5 12h14"/>',
   med: '<rect x="3" y="9" width="18" height="6" rx="3" transform="rotate(-45 12 12)"/><path d="M9.5 9.5l5 5"/>',
   growth: '<path d="M4 20h16M7 20V10M12 20V6M17 20v-7"/>',
-  note: '<path d="M5 4h10l4 4v12H5zM14 4v5h5M8 13h8M8 17h5"/>'
+  note: '<path d="M5 4h10l4 4v12H5zM14 4v5h5M8 13h8M8 17h5"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/>'
 };
 const icon = (name, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
 const COLOR = { sleep: 'var(--sleep)', nurse: 'var(--feed)', bottle: 'var(--feed)', pump: 'var(--pump)', diaper: 'var(--diaper)', med: 'var(--more)', growth: 'var(--visit)', note: 'var(--more)' };
@@ -599,7 +619,9 @@ function describe(e) {
     case 'nurse':
       if (e.end == null) return ['Nursing now', `on the ${sideName(e.side)}`];
       if (e.noLength) return [`Breastfed${e.lastSide ? `, ${sideName(e.lastSide)}` : ''}`, `Length not recorded.${notes}`];
-      return [`Nursed ${fmtDur(nurseTotal(e))}`, `Left ${fmtDur(e.L || 0)}, right ${fmtDur(e.R || 0)}.${notes}`];
+      // Only the sides actually used (a running timer counts the live side).
+      const sides = [nurseSide(e, 'L') >= MIN && `Left ${fmtDur(nurseSide(e, 'L'))}`, nurseSide(e, 'R') >= MIN && `right ${fmtDur(nurseSide(e, 'R'))}`].filter(Boolean).join(', ');
+      return [`Nursed ${fmtDur(nurseTotal(e))}`, `${cap(sides || 'Under 1 minute')}.${notes}`];
     case 'bottle': return [`Bottle, ${fmtAmt(e.amountMl)}`, `${e.milk === 'breast' ? 'Breast milk' : 'Formula'}.${notes}`];
     case 'pump': return e.end == null ? ['Pumping now', sideName(e.side)] : [`Pumped ${e.amountMl ? fmtAmt(e.amountMl) : '(amount not added)'}`, `${cap(sideName(e.side) || 'both sides')}${e.end > e.start ? `, ${fmtDur(e.end - e.start)}` : ''}.${notes}`];
     case 'diaper': {
@@ -667,6 +689,7 @@ function viewHome() {
   if (pump) h += runCard(pump);
 
   h += `<section class="quick" aria-label="Log something">
+    <button class="speak-bar" data-act="openSpeak">${icon('mic')}Speak to log</button>
     <button class="tile ${sleeping ? 'on' : ''}" style="--c:var(--sleep)" data-act="sleepToggle" aria-label="${sleeping ? 'Baby woke up: stop sleep timer' : 'Baby fell asleep: start sleep timer'}">${icon(sleeping ? 'wake' : 'sleep')}${sleeping ? 'Woke up' : 'Sleep'}</button>
     <button class="tile ${nurse ? 'on' : ''}" style="--c:var(--feed)" data-act="openFeed">${icon('feed')}Feed</button>
     <button class="tile" style="--c:var(--diaper)" data-act="openDiaper">${icon('diaper')}Diaper</button>
@@ -736,7 +759,7 @@ function viewLog() {
   for (const e of list) {
     const d = startOfDay(e.start);
     if (d !== day) { if (day !== null) h += '</ul></section>'; day = d; h += `<section class="day"><h3>${fmtDay(e.start)}</h3><ul class="entries">`; }
-    const [title, detail] = describe(e);
+    const [title, detail0] = describe(e), detail = e.via ? `${detail0} Added by ${e.via}.`.trim() : detail0;
     h += `<li><button class="entry" style="--c:${COLOR[e.type]}" data-act="edit" data-id="${e.id}" aria-label="${esc(title)}, ${esc(fmtClock(e.start))}. Edit">
       ${icon(TYPE_ICON[e.type])}<span><b>${esc(title)}</b><span class="d">${esc(detail)}</span></span><span class="t">${fmtClock(e.start)}</span></button></li>`;
   }
@@ -1152,6 +1175,550 @@ function saveAppt() {
   sheetVisit();
 }
 
+/* ---------- 6b. SPEAK TO LOG ----------
+   Tap "Speak to log" and say something like "sleep from 4 pm to 6 pm" or
+   "40 ml formula and a wet diaper at 8:20". The phone's own speech service turns
+   speech into text (typing, or the keyboard's microphone, works too). The code
+   below turns that text into entries, entirely on the phone. Nothing is saved
+   until you check the list and tap Save. English only for now. */
+// Inside Claude the page can't use the microphone, so typing (or the keyboard's own mic) is offered there instead.
+const SpeechRec = window.claude ? null : (window.SpeechRecognition || window.webkitSpeechRecognition);
+let rec = null, sayRes = null, sayTimer = null;
+
+/* SNUGGLES VOICE CORE (start) ===============================================
+   Turns a spoken or typed sentence into Snuggles entries. The SAME code runs in
+   the app (index.html) and in the Google Sheet script (Code.gs), so the Speak
+   button, Siri and Alexa all understand exactly the same sentences.
+   If you change it, change it in both files.
+
+   SnugglesVoice.parse(text, ctx) -> { items, warn, probs, feedAt }
+     items: [{ entry, timeSaid, milkGuess }] or [{ wake: true, at }]
+   ctx = { now, entries, name, units ('ml'|'oz'), clock ('12'|'24'),
+           nightStart, nightEnd, lastMilk, lastPumpSide,
+           parts(ms) -> {y, mo, d, h, mi},  make(y, mo, d, h, mi) -> ms }
+   (parts/make let the Google script work in your time zone, wherever it runs.)
+   Written in plain, older JavaScript on purpose, so Google Apps Script accepts it. */
+var SnugglesVoice = (function () {
+  var MIN = 60000, HOUR = 3600000, ML_PER_OZ = 29.5735, FEEDS = ['nurse', 'bottle'];
+  var NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14,
+    fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+  var TENS = 'twenty|thirty|forty|fourty|fifty|sixty|seventy|eighty|ninety', ONES = 'one|two|three|four|five|six|seven|eight|nine';
+  var TIME = '\\d{1,2}(?::\\d{2})?(?:\\s?[ap]m)?';
+  var NOT_TIME = '(?!\\s*(?:ml|mls|millilit|mils?\\b|cc\\b|oz|ounces?|minutes|drops?))';   // "at 20 ml" is an amount, not 8 pm
+  var FILLER = {};
+  ("the a an he she he's she's it its his her him baby we i you my our was is has had have just please log add record save of for to from " +
+   "at around on in some about then did gave give got after before little bit small tiny more again went do done were time ok okay um uh so like and")
+    .split(' ').forEach(function (w) { FILLER[w] = true; });
+
+  function isNil(v) { return v === null || v === undefined; }
+  function pick(a, b) { return isNil(a) ? b : a; }
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  function sideName(s) { return ({ L: 'left', R: 'right', both: 'both sides' })[s] || ''; }
+
+  /* Small helpers that depend on the baby's log and settings. */
+  function tools(ctx) {
+    var T = {};
+    T.running = function (type) { for (var i = 0; i < ctx.entries.length; i++) { var e = ctx.entries[i]; if (e.type === type && isNil(e.end)) return e; } return null; };
+    T.latest = function (pred) { var b = null; ctx.entries.forEach(function (e) { if (pred(e) && (!b || e.start > b.start)) b = e; }); return b; };
+    T.lastSideUsed = function () {
+      var n = T.latest(function (e) { return e.type === 'nurse' && (isNil(e.end) || e.lastSide === 'L' || e.lastSide === 'R'); });
+      return n ? (isNil(n.end) ? n.side : n.lastSide) : null;
+    };
+    T.isNight = function (ms) {
+      var h = ctx.parts(ms).h, a = +ctx.nightStart, b = +ctx.nightEnd;
+      return a > b ? (h >= a || h < b) : (h >= a && h < b);
+    };
+    T.kind = function (ms) { return T.isNight(ms) ? 'night' : 'nap'; };
+    T.isOz = function () { return ctx.units === 'oz'; };
+    T.fromUnit = function (v) { return T.isOz() ? v * ML_PER_OZ : v; };
+    T.amt = function (ml) { return T.isOz() ? (Math.round(ml / ML_PER_OZ * 2) / 2) + ' oz' : (Math.round(ml / 5) * 5) + ' ml'; };
+    T.amtSpoken = function (ml) { return T.isOz() ? (Math.round(ml / ML_PER_OZ * 2) / 2) + ' ounces' : Math.round(ml) + ' milliliters'; };
+    T.clock = function (ms) {
+      var p = ctx.parts(ms), mm = (p.mi < 10 ? '0' : '') + p.mi;
+      if (ctx.clock === '24') return (p.h < 10 ? '0' : '') + p.h + ':' + mm;
+      return ((p.h % 12) || 12) + ':' + mm + ' ' + (p.h < 12 ? 'AM' : 'PM');
+    };
+    T.dayOff = function (ms) {   // 0 = today, -1 = yesterday ...
+      var a = ctx.parts(ms), b = ctx.parts(ctx.now);
+      return Math.round((ctx.make(a.y, a.mo, a.d, 12, 0) - ctx.make(b.y, b.mo, b.d, 12, 0)) / (24 * HOUR));
+    };
+    T.when = function (ms) { var o = T.dayOff(ms); return T.clock(ms) + (o === 0 ? '' : o === -1 ? ' yesterday' : ' ' + (-o) + ' days ago'); };
+    T.dur = function (ms) {
+      var m = Math.max(0, Math.round(ms / MIN));
+      if (m < 1) return 'under 1m'; if (m < 60) return m + 'm';
+      var h = Math.floor(m / 60), r = m % 60; return r ? h + 'h ' + r + 'm' : h + 'h';
+    };
+    T.durSpoken = function (ms) {
+      var m = Math.max(0, Math.round(ms / MIN)), h = Math.floor(m / 60), r = m % 60, out = [];
+      if (h) out.push(h + (h === 1 ? ' hour' : ' hours'));
+      if (r || !h) out.push(r + (r === 1 ? ' minute' : ' minutes'));
+      return out.join(' ');
+    };
+    return T;
+  }
+
+  /* One-line description of an entry (used for the sheet's "summary" column and duplicate warnings). */
+  function describe(e, ctx) {
+    var T = tools(ctx), notes = e.notes ? ' ' + e.notes : '';
+    switch (e.type) {
+      case 'sleep': return isNil(e.end) ? ['Sleeping now', 'since ' + T.clock(e.start)] : [(e.kind === 'night' ? 'Night sleep' : 'Nap') + ', ' + T.dur(e.end - e.start), 'until ' + T.clock(e.end) + '.' + notes];
+      case 'nurse':
+        if (isNil(e.end)) return ['Nursing now', 'on the ' + sideName(e.side)];
+        if (e.noLength) return ['Breastfed' + (e.lastSide ? ', ' + sideName(e.lastSide) : ''), 'Length not recorded.' + notes];
+        return ['Nursed ' + T.dur((e.L || 0) + (e.R || 0)), [e.L ? 'Left ' + T.dur(e.L) : '', e.R ? 'right ' + T.dur(e.R) : ''].filter(Boolean).join(', ').replace(/^r/, 'R') + '.' + notes];
+      case 'bottle': return ['Bottle, ' + T.amt(e.amountMl), (e.milk === 'breast' ? 'Breast milk' : 'Formula') + '.' + notes];
+      case 'pump': return isNil(e.end) ? ['Pumping now', sideName(e.side)] : ['Pumped ' + (e.amountMl ? T.amt(e.amountMl) : '(amount not added)'), cap(sideName(e.side) || 'both sides') + '.' + notes];
+      case 'diaper': return [({ wet: 'Wet diaper', dirty: 'Dirty diaper', both: 'Wet and dirty diaper' })[e.kind] || 'Diaper', [e.color, e.texture].filter(Boolean).join(', ') + notes];
+      case 'med': return [e.name || 'Medicine', [e.amount, e.notes].filter(Boolean).join('. ')];
+      case 'note': return ['Note', e.text || ''];
+    }
+    return [e.type, ''];
+  }
+
+  /* Turn spoken text into one tidy form: lowercase, digits, "4 pm", "N minutes", "4 to 6". */
+  function normalize(raw) {
+    var s = ' ' + String(raw).toLowerCase().replace(/[’`]/g, "'").replace(/&/g, ' and ') + ' ';
+    s = s.replace(/^\s*(?:(?:hey|hi|ok|okay|hello)\s*,?\s*)?snuggles\b[\s,.!:]*/, ' ');
+    s = s.replace(/^\s*(?:please\s+)?(?:can you\s+)?(?:log|add|record|save|enter|track|put in)\b\s*(?:that\s+)?(?:the\s+|a\s+|an\s+)?/, ' ');
+    s = s.replace(/\b([ap])\.\s?m\.?/g, '$1m').replace(/(\d)\s*([ap])m\b/g, '$1 $2m').replace(/\bo'?\s?clock\b/g, ' ');
+    s = s.replace(new RegExp('\\b(' + TENS + ')[\\s-](' + ONES + ')\\b', 'g'), function (_, t, u) { return NUM[t] + NUM[u]; });
+    s = s.replace(new RegExp('\\b(' + Object.keys(NUM).join('|') + ')\\b', 'g'), function (w) { return NUM[w]; });
+    s = s.replace(/\b(?:noon|midday)\b/g, '12:00 pm').replace(/\bmidnight\b/g, '12:00 am');
+    s = s.replace(/\bhalf past (\d{1,2})\b/g, '$1:30').replace(/\bquarter past (\d{1,2})\b/g, '$1:15')
+         .replace(/\bquarter to (\d{1,2})\b/g, function (_, h) { return ((+h + 11) % 12 || 12) + ':45'; });
+    s = s.replace(/\b(\d{1,2})[\s.](\d{2})\s?([ap]m)\b/g, '$1:$2 $3').replace(/\b(at|around|@)\s+(\d{1,2})\s(\d{2})\b(?!\s*(?:ml|oz|minutes))/g, '$1 $2:$3');
+    // Durations all become "N minutes".
+    s = s.replace(/\ba few minutes\b/g, '5 minutes').replace(/\ba couple (?:of )?minutes\b/g, '2 minutes')
+         .replace(/\b(\d+)\s*(?:hours?|hrs?)\s*(?:and\s*)?(\d+)\s*(?:minutes?|mins?)\b/g, function (_, h, m) { return (+h * 60 + +m) + ' minutes'; })
+         .replace(/\b(?:an?|1)\s+hour\s+and\s+a\s+half\b/g, '90 minutes')
+         .replace(/\b(\d+)\s+and\s+a\s+half\s+hours?\b/g, function (_, h) { return (+h * 60 + 30) + ' minutes'; })
+         .replace(/\bhalf\s+an?\s+hour\b/g, '30 minutes')
+         .replace(/\b(\d+(?:\.\d+)?)\s*(?:hours?|hrs?)\b/g, function (_, h) { return Math.round(+h * 60) + ' minutes'; })
+         .replace(/\ban?\s+hour\b/g, '60 minutes').replace(/\ba\s+(?:minute|min)\b/g, '1 minutes')
+         .replace(/\b(\d+)\s*(?:minutes?|mins?)\b/g, '$1 minutes');
+    // Ranges: "until", "till", "4-6" and "between 4 and 6" all become "4 to 6".
+    s = s.replace(/\s(?:until|till|'til|til|through|thru)\s/g, ' to ').replace(/(\d(?:\s?[ap]m)?)\s*[-–—]+\s*(?=\d)/g, '$1 to ');
+    s = s.replace(new RegExp('\\bbetween\\s+(' + TIME + ')\\s+and\\s+(' + TIME + ')', 'g'), 'from $1 to $2');
+    s = s.replace(/\b(?:left|right)\s+and\s+(?:left|right)\b/g, 'both sides').replace(/\bright now\b/g, 'now').replace(/\ball right\b/g, ' ');
+    s = s.replace(/\bbreast[\s-]+(fe(?:e)?d)/g, 'breast$1').replace(/\bbreast-?milk\b/g, 'breast milk');
+    return s.replace(/[.!?]+\s*$/, '').replace(/\s+/g, ' ').trim();
+  }
+  function clockTok(tok) {
+    var m = String(tok).trim().match(/^(\d{1,2})(?::(\d{2}))?\s?([ap]m)?$/);
+    if (!m) return null;
+    var h = +m[1], mi = +(m[2] || 0), mer = m[3] || null;
+    if (mi > 59 || h > 23 || (mer && (h < 1 || h > 12))) return null;
+    return { h: h, mi: mi, mer: mer };
+  }
+  /* The most recent moment at or before `ref` that matches the clock time (am/pm guessed when not said). */
+  function resolve(k, ref, o, ctx) {
+    var mer = k.mer || (k.h >= 1 && k.h <= 12 ? o.hint : null);
+    var hours = mer ? [k.h % 12 + (mer === 'pm' ? 12 : 0)] : (k.h > 12 || k.h === 0) ? [k.h] : [k.h % 12, k.h % 12 + 12];
+    var d = ctx.parts(o.now), best = null;
+    (o.yesterday ? [-1] : [0, -1, -2]).forEach(function (off) {
+      hours.forEach(function (h) {
+        var t = ctx.make(d.y, d.mo, d.d + off, h, k.mi);
+        if (t <= ref && (best === null || t > best)) best = t;
+      });
+    });
+    return best;
+  }
+  /* Pull the time out of one part of a sentence: "20 minutes ago", "from 4 to 6", "at 3:15", "for 15 minutes". */
+  function timeOf(c, o, ctx) {
+    var out = { c: c, rest: c };
+    function cut(txt) { out.rest = out.rest.replace(txt, ' '); }
+    var m;
+    if ((m = c.match(/\b(\d+)\s+minutes\s+ago\b/))) { out.at = o.now - m[1] * MIN; cut(m[0]); }
+    else if ((m = c.match(/\b(?:just\s+)?now\b/))) { out.at = o.now; out.nowSaid = true; cut(m[0]); }
+    if ((m = out.rest.match(new RegExp('\\b(?:from\\s+)?(' + TIME + ')\\s+to\\s+(' + TIME + ')\\b' + NOT_TIME)))) {
+      var a = clockTok(m[1]), b = clockTok(m[2]);
+      var end = b ? resolve(b, o.now + 2 * MIN, o, ctx) : null, start = (a && end !== null) ? resolve(a, end - MIN, o, ctx) : null;
+      if (start !== null && end !== null) { out.start = start; out.end = end; cut(m[0]); }
+    }
+    if (isNil(out.start) && isNil(out.at)) {
+      var k, t;
+      if ((m = out.rest.match(new RegExp('\\b(?:since|at|around|@)\\s+(' + TIME + ')\\b' + NOT_TIME))) || (m = out.rest.match(/\b(\d{1,2}:\d{2}(?:\s?[ap]m)?|\d{1,2}\s?[ap]m)\b/))) {
+        k = clockTok(m[1]); t = k ? resolve(k, o.now + 2 * MIN, o, ctx) : null;
+        if (t !== null) { out.at = t; cut(m[0]); }
+      } else if ((m = out.rest.match(new RegExp('\\bto\\s+(' + TIME + ')\\b' + NOT_TIME)))) {
+        k = clockTok(m[1]); t = k ? resolve(k, o.now + 2 * MIN, o, ctx) : null;
+        if (t !== null) { out.endOnly = t; cut(m[0]); }
+      }
+    }
+    if ((m = out.rest.match(/\b(?:for\s+)?(\d+)\s+minutes\b/))) { out.dur = +m[1] * MIN; cut(m[0]); }
+    return out;
+  }
+  function amountOf(r, T) {
+    var m = r.match(/(\d+(?:\.\d+)?)\s*(ml|mls|millilit(?:er|re)s?|mils?|cc|oz|ounces?)\b/);
+    if (m) return { ml: /^o/.test(m[2]) ? +m[1] * ML_PER_OZ : +m[1], said: true };
+    var b = r.match(/\b(\d+(?:\.\d+)?)\b/);
+    return b ? { ml: T.fromUnit(+b[1]), said: false } : null;
+  }
+
+  /* Text -> { items, warn, probs, feedAt }. Each item is an entry ready to save, or { wake, at }. */
+  function parse(raw, ctx) {
+    var T = tools(ctx), NOW = ctx.now;
+    var res = { items: [], warn: [], probs: [], feedAt: null };
+    var s = normalize(raw);
+    if (!s) return res;
+    var name = ctx.name || 'Baby';
+    var o = { now: NOW, hint: null, yesterday: /\byesterday\b/.test(s) };
+    if (/\b(this morning|in the morning)\b/.test(s)) o.hint = 'am';
+    else if (/\b(this afternoon|this evening|tonight|in the afternoon|in the evening)\b/.test(s)) o.hint = 'pm';
+    s = s.replace(/\b(yesterday|this morning|in the morning|this afternoon|this evening|tonight|in the afternoon|in the evening|last night)\b/g, ' ').replace(/\s+/g, ' ').trim();
+
+    // A note keeps everything after the word "note", as said.
+    if (/^(?:add\s+)?(?:a\s+)?note\b/.test(s)) {
+      var text = String(raw).replace(/^[\s\S]*?\bnote\b[\s:,.-]*/i, '').trim();
+      if (text) res.items.push({ entry: { type: 'note', start: NOW, end: NOW, text: cap(text) }, timeSaid: false });
+      else res.probs.push('Say the note after the word “note”.');
+      return res;
+    }
+
+    var parts = s.split(/\s*(?:,|;|\+|\band then\b|\bthen\b|\band also\b|\balso\b|\bplus\b|\band\b|\bwith\b|\bafter that\b|\.\s)\s*/)
+      .map(function (x) { return x.trim(); }).filter(Boolean).map(function (c) { return timeOf(c, o, ctx); });
+    var gPoint = null, gRange = null;
+    parts.forEach(function (p) { if (!gPoint && !isNil(p.at)) gPoint = p; if (!gRange && !isNil(p.start)) gRange = p; });
+    var nameWords = name.toLowerCase().split(/\s+/);
+    var lastItem = null;
+
+    parts.forEach(function (p) {
+      var r = ' ' + p.rest.replace(/\s+/g, ' ').trim() + ' ';
+      function has(re) { return re.test(r); }
+      var own = !isNil(p.at);
+      var t = own ? p.at : gPoint ? gPoint.at : NOW;
+      var timeSaid = own || !isNil(p.start) || !isNil(p.endOnly) || !!gPoint;
+      function add(entry) { var it = { entry: entry, timeSaid: timeSaid }; res.items.push(it); lastItem = it; return it; }
+      function wake(at, said) { var it = { wake: true, at: at, timeSaid: said }; res.items.push(it); lastItem = it; }
+      var before = res.items.length, probsBefore = res.probs.length;
+      var side = has(/\bboth\b/) ? 'both' : has(/\bleft\b/) ? 'L' : has(/\bright\b/) ? 'R' : null;
+      var startV = has(/\b(start|started|starting|begin|began|begun)\b/);
+
+      // Sleep and waking up
+      var wakeW = has(/\b(woke|wakes|waking|wake|awake|got up|is up)\b/);
+      var sleepW = has(/\b(sleep|slept|sleeping|asleep|nap|naps|napped|napping|dozed|snooze|snoozed|went down|put (?:him |her )?down)\b/);
+      if (wakeW && !(sleepW && !isNil(p.start))) wake(pick(p.endOnly, t), timeSaid);
+      else if (sleepW) {
+        var rg = !isNil(p.start) ? p : (!own && gRange) ? gRange : null;
+        if (rg) add({ type: 'sleep', start: rg.start, end: rg.end, kind: T.kind(rg.start) });
+        else if (p.dur) { var st0 = own ? p.at : NOW - p.dur; add({ type: 'sleep', start: st0, end: Math.min(st0 + p.dur, NOW), kind: T.kind(st0) }); }
+        else if (!isNil(p.endOnly)) wake(p.endOnly, true);
+        else add({ type: 'sleep', start: t, end: null, kind: T.kind(t) });
+      }
+
+      // Feeds and pumping
+      var pumpMilk = has(/\b(pumped|expressed)\s+(breast\s+)?milk\b|\bmilk\s+(pumped|expressed)\b/);
+      var pumpW = (!pumpMilk && has(/\b(pump|pumped|pumping|expressed)\b/)) || has(/\b(i|we|mom|mum|mommy|mummy|mother|wife)\s+(just\s+)?(pumped|expressed)\b/);
+      var nurseW = !pumpW && has(/\bbreastfe(e)?d(ing|s)?\b|\bnurs(e|ed|es|ing)\b|\blatch(ed|ing)?\b|\b(left|right|both)\s+(breasts?|sides?|boobs?)\b|\b(breast|boob)\s+(left|right)\b|\bon\s+(the\s+)?(left|right)\b|\bat the breast\b/);
+      var formulaW = has(/\bformula\b/), bmW = pumpMilk || has(/\bbreast milk\b|\b(expressed|pumped|mom'?s|mum'?s|mother'?s)\s+milk\b/);
+      var drops = r.match(/\b(\d+)\s*drops?\b/);
+      var amt = amountOf(drops ? r.replace(drops[0], ' ') : r, T);
+      var isBottle = !pumpW && !sleepW && ((amt && amt.said) || ((formulaW || bmW || has(/\b(bottle|fed|feed|drank|ate|had)\b/)) && amt) || formulaW || (bmW && !nurseW) || has(/\bbottle\b/));
+      if (isBottle) {
+        if (!amt) res.probs.push('How much was the bottle? Say it with an amount, like “40 ml formula”.');
+        else {
+          var milk = formulaW && !bmW ? 'formula' : bmW && !formulaW ? 'breast' : null;
+          var bt = pick(p.start, t);
+          var itB = add({ type: 'bottle', start: bt, end: bt, amountMl: amt.ml, milk: milk || ctx.lastMilk || 'formula' });
+          if (!milk) itB.milkGuess = true;
+        }
+      }
+      if (nurseW) {
+        var stN = pick(p.start, t), dur = pick(p.dur, !isNil(p.start) ? p.end - p.start : null);
+        if ((startV || p.nowSaid) && !dur) {
+          var sd = side === 'L' || side === 'R' ? side : (T.lastSideUsed() === 'L' ? 'R' : 'L');
+          add({ type: 'nurse', start: stN, end: null, L: 0, R: 0, side: sd, sideFrom: stN, paused: false });
+        } else {
+          var eN = { type: 'nurse', start: stN, L: 0, R: 0 };
+          if (side) eN.lastSide = side;
+          if (dur) {
+            if (side === 'R') eN.R = dur; else if (side === 'both') { eN.L = Math.round(dur / 2); eN.R = dur - eN.L; } else eN.L = dur;
+            eN.end = stN + dur;
+            if (!side) res.warn.push('No side was said, so the breastfeeding time is counted under left. You can change it after saving.');
+          } else { eN.noLength = true; eN.end = stN; }
+          add(eN);
+        }
+      }
+      if (pumpW) {
+        var ps = side || ctx.lastPumpSide || 'both', ml = amt ? amt.ml : null;
+        if ((startV || p.nowSaid) && !ml && !p.dur && isNil(p.start)) add({ type: 'pump', start: t, end: null, side: ps });
+        else {
+          var stP = pick(p.start, t);
+          add({ type: 'pump', start: stP, end: !isNil(p.start) ? p.end : p.dur ? stP + p.dur : stP, side: ps, amountMl: ml });
+          if (!ml) res.warn.push('No amount was said for the pumping. You can add it after saving.');
+        }
+      }
+
+      // Diapers
+      var peeW = has(/\b(wet|pee|peed|pees|peeing|wee|weed|wees|urine|urinated)\b/);
+      var pooW = has(/\b(dirty|poo|poos|poop|poops|pooped|pooping|poopy|poopie|stool|stools|bm|bowel movement)\b/);
+      var dW = has(/\b(diaper|diapers|nappy|nappies)\b/);
+      if (peeW || pooW || dW) {
+        var kind = (peeW && pooW) || (dW && side === 'both' && !nurseW) ? 'both' : pooW ? 'dirty' : peeW ? 'wet' : null;
+        if (!kind) res.probs.push('Was the diaper wet, dirty or both? Say it, like “wet diaper”.');
+        else {
+          var eD = { type: 'diaper', start: t, end: t, kind: kind };
+          var col = r.match(/\b(yellow|green|brown|black|red|white|pale)\b/), tex = r.match(/\b(runny|watery|seedy|soft|hard|mucus|mucusy)\b/);
+          if (col) eD.color = /white|pale/.test(col[1]) ? 'white or pale' : col[1];
+          if (tex) eD.texture = ({ watery: 'runny', mucusy: 'mucus' })[tex[1]] || tex[1];
+          if (has(/\b(little|small|tiny)\b/)) eD.notes = 'Small';
+          add(eD);
+        }
+      }
+
+      // Medicine and vitamins
+      var vitD = has(/\bvit(?:amin)?\s*d3?\b|\bd3?\s*drops?\b/);
+      var otherMed = r.match(/\b(tylenol|paracetamol|acetaminophen|calpol|ibuprofen|motrin|advil|gripe water|gas drops|simethicone|mylicon|probiotics?|iron drops)\b/);
+      if (vitD || otherMed) {
+        var nm = vitD ? 'Vitamin D' : cap(otherMed[1]);
+        var prev = T.latest(function (e) { return e.type === 'med' && e.name === nm; });
+        var eM = { type: 'med', start: t, end: t, name: nm };
+        if (drops) eM.amount = drops[1] + ' drop' + (drops[1] === '1' ? '' : 's'); else if (prev && prev.amount) eM.amount = prev.amount;
+        add(eM);
+      }
+
+      // Nothing recognised in this part of the sentence
+      if (res.items.length === before) {
+        var left = r.split(/[^a-z']+/).filter(function (w) { return w && !FILLER[w] && nameWords.indexOf(w) < 0; });
+        var growth = left.some(function (w) { return /^(weigh|weighs|weighed|weight|kg|kilos?|grams?|lbs?|pounds?|length|long|head|cm|inches)$/.test(w); });
+        var looks = left.length && left.every(function (w) { return /^(yellow|green|brown|black|red|white|pale|runny|watery|seedy|soft|hard|mucus|mucusy|little|small|tiny|colou?r)$/.test(w); });
+        var ld = lastItem && lastItem.entry && lastItem.entry.type === 'diaper' ? lastItem.entry : null;
+        var ln = lastItem && lastItem.entry && lastItem.entry.type === 'nurse' && lastItem.entry.noLength ? lastItem.entry : null;
+        if (growth) res.probs.push('To add weight or length, use More, then Weight and length, in the app.');
+        else if (looks && ld) {   // "dirty diaper, yellow and seedy": the colour and texture belong to the diaper
+          var c2 = r.match(/\b(yellow|green|brown|black|red|white|pale)\b/), t2 = r.match(/\b(runny|watery|seedy|soft|hard|mucus|mucusy)\b/);
+          if (c2 && !ld.color) ld.color = /white|pale/.test(c2[1]) ? 'white or pale' : c2[1];
+          if (t2 && !ld.texture) ld.texture = ({ watery: 'runny', mucusy: 'mucus' })[t2[1]] || t2[1];
+          if (/\b(little|small|tiny)\b/.test(r)) ld.notes = 'Small';
+        } else if (p.dur && !left.length && ln) {   // "breastfed left, 15 minutes"
+          delete ln.noLength;
+          if (ln.lastSide === 'R') ln.R = p.dur; else if (ln.lastSide === 'both') { ln.L = Math.round(p.dur / 2); ln.R = p.dur - ln.L; } else ln.L = p.dur;
+          ln.end = ln.start + p.dur;
+        } else if (left.length && res.probs.length === probsBefore) res.probs.push('I didn’t understand “' + p.c + '”.');
+      }
+    });
+
+    // Tidy up: "wet" + "dirty" at the same time is one diaper; "fell asleep at 4" + "woke at 6" is one sleep.
+    var out = [];
+    res.items.forEach(function (it) {
+      var e = it.entry, prev = null;
+      if (e && e.type === 'diaper') out.forEach(function (x) { if (!prev && x.entry && x.entry.type === 'diaper' && x.entry.start === e.start) prev = x; });
+      if (prev) {
+        var k = {}; k[prev.entry.kind] = 1; k[e.kind] = 1;
+        if (k.both || (k.wet && k.dirty)) prev.entry.kind = 'both';
+        prev.entry.color = prev.entry.color || e.color; prev.entry.texture = prev.entry.texture || e.texture; prev.entry.notes = prev.entry.notes || e.notes;
+        return;
+      }
+      out.push(it);
+    });
+    var ss = null, wk = null;
+    out.forEach(function (x) { if (!ss && x.entry && x.entry.type === 'sleep' && isNil(x.entry.end)) ss = x; if (!wk && x.wake) wk = x; });
+    if (ss && wk && wk.at > ss.entry.start) { ss.entry.end = wk.at; out.splice(out.indexOf(wk), 1); }
+
+    // Check against what's already logged.
+    var runSleep = T.running('sleep'), LABEL = { sleep: 'sleep', nurse: 'breastfeeding', pump: 'pumping' };
+    res.items = out.filter(function (it) {
+      if (it.wake) {
+        if (!runSleep) { res.probs.push('No sleep timer is running, so there’s nothing to stop. To log a past sleep, say “sleep from 4 to 6”.'); return false; }
+        if (it.at <= runSleep.start) { res.probs.push('That wake-up time is before ' + name + ' fell asleep (' + T.clock(runSleep.start) + ').'); return false; }
+        return true;
+      }
+      var e = it.entry;
+      if (isNil(e.end) && T.running(e.type)) { res.probs.push('A ' + LABEL[e.type] + ' timer is already running. Stop it first, or say a finished time like “from 4 to 6”.'); return false; }
+      if (e.type === 'sleep' && !isNil(e.end)) {
+        if (e.end - e.start > 12 * HOUR) res.warn.push('That sleep is ' + T.dur(e.end - e.start) + ' long. Check the times.');
+        var clash = null;
+        ctx.entries.forEach(function (x) { if (!clash && x.type === 'sleep' && Math.min(pick(x.end, NOW), e.end) - Math.max(x.start, e.start) > 0) clash = x; });
+        if (clash) res.warn.push('This sleep overlaps one already logged (' + T.clock(clash.start) + ' to ' + (isNil(clash.end) ? 'now' : T.clock(clash.end)) + ').');
+      } else if (e.type !== 'note' && !isNil(e.end)) {
+        var dup = null;
+        ctx.entries.forEach(function (x) { if (!dup && x.type === e.type && Math.abs(x.start - e.start) <= 5 * MIN) dup = x; });
+        if (dup) res.warn.push(describe(dup, ctx)[0] + ' is already logged at ' + T.clock(dup.start) + '. Saving adds another.');
+      }
+      if (e.type === 'bottle' && (e.amountMl < 5 || e.amountMl > 300)) res.warn.push(T.amt(e.amountMl) + ' looks unusual for a bottle. Check the amount.');
+      return true;
+    });
+    if (runSleep && !res.items.some(function (it) { return it.wake; })) {
+      var feedStarts = res.items.filter(function (it) { return it.entry && FEEDS.indexOf(it.entry.type) >= 0 && it.entry.start > runSleep.start; })
+        .map(function (it) { return it.entry.start; });
+      if (feedStarts.length) res.feedAt = Math.min.apply(null, feedStarts);
+    }
+    if (!res.items.length && !res.probs.length) res.probs.push('I didn’t catch that. Try “sleep from 4 pm to 6 pm” or “40 ml formula”.');
+    return res;
+  }
+
+  /* --- Spoken replies, for Siri and Alexa --------------------------------- */
+  function listJoin(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
+  function sayItem(it, ctx, runSleep) {
+    var T = tools(ctx);
+    if (it.wake) return 'woke up at ' + T.when(it.at) + (runSleep ? ', after ' + T.durSpoken(it.at - runSleep.start) + ' asleep' : '');
+    var e = it.entry;
+    switch (e.type) {
+      case 'sleep': return isNil(e.end) ? 'sleep timer started' + (it.timeSaid && Math.abs(ctx.now - e.start) > 2 * MIN ? ' from ' + T.when(e.start) : '') : (e.kind === 'night' ? 'night sleep' : 'nap') + ' from ' + T.when(e.start) + ' to ' + T.clock(e.end);
+      case 'bottle': return T.amtSpoken(e.amountMl) + ' of ' + (e.milk === 'breast' ? 'breast milk' : 'formula') + (it.milkGuess ? ' (the last milk type used)' : '');
+      case 'nurse':
+        if (isNil(e.end)) return 'breastfeeding timer started on the ' + sideName(e.side);
+        return 'breastfeed' + (e.lastSide ? ' on the ' + sideName(e.lastSide) : '') + (e.noLength ? '' : ' for ' + T.durSpoken((e.L || 0) + (e.R || 0)));
+      case 'pump': return isNil(e.end) ? 'pumping timer started' : 'pumping' + (e.amountMl ? ', ' + T.amtSpoken(e.amountMl) : '');
+      case 'diaper': return 'a ' + ({ wet: 'wet', dirty: 'dirty', both: 'wet and dirty' })[e.kind] + ' diaper';
+      case 'med': return e.name + (e.amount ? ', ' + e.amount : '');
+      case 'note': return 'a note';
+    }
+    return e.type;
+  }
+  /* "Saved 40 milliliters of formula and a wet diaper at 6:30 PM." */
+  function speak(res, ctx, extra) {
+    var T = tools(ctx), runSleep = T.running('sleep'), out = [];
+    if (res.items.length) {
+      var startOf = function (it) { return it.wake ? it.at : it.entry.start; };
+      var starts = res.items.map(startOf), same = starts.every(function (x) { return x === starts[0]; });
+      var timed = res.items.some(function (it) { return it.timeSaid; }) && Math.abs(ctx.now - starts[0]) > 2 * MIN;
+      var parts = res.items.map(function (it) {
+        var p = sayItem(it, ctx, runSleep), e = it.entry;
+        var hasOwnTime = it.wake || (e && e.type === 'sleep');
+        if (!same && it.timeSaid && !hasOwnTime && Math.abs(ctx.now - startOf(it)) > 2 * MIN) p += ' at ' + T.when(startOf(it));
+        return p;
+      });
+      var first = res.items[0], firstOwn = first.wake || first.entry.type === 'sleep';
+      out.push('Got it: ' + listJoin(parts) + (same && timed && !firstOwn ? ' at ' + T.when(starts[0]) : '') + '.');
+    }
+    if (extra) out.push(extra);
+    res.probs.forEach(function (p) { out.push(p); });
+    return out.join(' ').replace(/[“”]/g, '"');
+  }
+  /* "When did he last eat?" and friends. */
+  function status(ctx) {
+    var T = tools(ctx), NOW = ctx.now, name = ctx.name || 'Baby', out = [];
+    function ago(ms) { return ms < MIN ? 'just now' : T.durSpoken(ms) + ' ago'; }
+    var feed = T.latest(function (e) { return FEEDS.indexOf(e.type) >= 0 && !isNil(e.end); });
+    if (feed) {
+      var same = ctx.entries.filter(function (e) { return FEEDS.indexOf(e.type) >= 0 && !isNil(e.end) && Math.floor(e.start / MIN) === Math.floor(feed.start / MIN); });
+      out.push('Last fed ' + ago(NOW - feed.start) + ', at ' + T.when(feed.start) + ': ' + listJoin(same.map(function (e) { return sayItem({ entry: e }, ctx); })) + '.');
+    } else out.push('No feeds logged yet.');
+    var nursing = T.running('nurse');
+    if (nursing) out.push('A breastfeeding timer is running on the ' + sideName(nursing.side) + '.');
+    var dia = T.latest(function (e) { return e.type === 'diaper'; });
+    if (dia) out.push('Last diaper ' + ago(NOW - dia.start) + ', ' + ({ wet: 'wet', dirty: 'dirty', both: 'wet and dirty' })[dia.kind] + '.');
+    var sl = T.running('sleep');
+    if (sl) out.push(NOW - sl.start < MIN ? name + ' just fell asleep.' : name + ' has been asleep for ' + T.durSpoken(NOW - sl.start) + ', since ' + T.when(sl.start) + '.');
+    else {
+      var woke = null; ctx.entries.forEach(function (e) { if (e.type === 'sleep' && !isNil(e.end) && (woke === null || e.end > woke)) woke = e.end; });
+      if (woke !== null) out.push(NOW - woke < MIN ? name + ' just woke up.' : name + ' has been awake for ' + T.durSpoken(NOW - woke) + '.');
+    }
+    var p = ctx.parts(NOW), day0 = ctx.make(p.y, p.mo, p.d, 0, 0), feeds = {}, ml = 0, wet = 0, dirty = 0;
+    ctx.entries.forEach(function (e) {
+      if (e.start < day0 || e.start > NOW) return;
+      if (FEEDS.indexOf(e.type) >= 0) { feeds[Math.floor(e.start / MIN)] = 1; if (e.type === 'bottle') ml += e.amountMl || 0; }
+      if (e.type === 'diaper') { if (e.kind !== 'dirty') wet++; if (e.kind !== 'wet') dirty++; }
+    });
+    var nf = Object.keys(feeds).length;
+    out.push('Today so far: ' + nf + (nf === 1 ? ' feed' : ' feeds') + (ml ? ', ' + T.amtSpoken(ml) + ' by bottle' : '') + ', and ' + wet + ' wet and ' + dirty + ' dirty diapers.');
+    return out.join(' ');
+  }
+  function isUndo(text) { return /^(?:undo|scratch that|delete (?:that|it|the last(?: one| entry)?|last(?: one| entry)?)|remove (?:that|it|the last(?: one| entry)?|last(?: one| entry)?)|cancel (?:that|the last(?: one| entry)?))\b/.test(normalize(text)); }
+  function isStatus(text) {
+    var s = normalize(text);
+    return /^(?:status|summary|update|report)\b/.test(s) || /^(?:when|how|is|has|did|what|whats|what's)\b/.test(s);
+  }
+
+  return { parse: parse, normalize: normalize, describe: describe, speak: speak, status: status, isUndo: isUndo, isStatus: isStatus };
+})();
+/* SNUGGLES VOICE CORE (end) ================================================= */
+
+/* The app's view of the log, handed to the voice core. */
+function voiceCtx(T = now()) {
+  return { now: T, entries: S.entries, name: S.settings.name, units: S.settings.units, clock: S.settings.clock,
+    nightStart: S.settings.nightStart, nightEnd: S.settings.nightEnd, lastMilk: S.last.milk, lastPumpSide: S.last.pumpSide,
+    parts: ms => { const d = new Date(ms); return { y: d.getFullYear(), mo: d.getMonth(), d: d.getDate(), h: d.getHours(), mi: d.getMinutes() }; },
+    make: (y, mo, d, h, mi) => new Date(y, mo, d, h, mi).getTime() };
+}
+function sayParse(raw, T = now()) { return SnugglesVoice.parse(raw, voiceCtx(T)); }
+
+/* The Speak sheet */
+const SAY_EXAMPLES = ['Sleep from 4 pm to 6 pm', 'Fell asleep 10 minutes ago', 'Woke up at 6:15', '40 ml formula at 3:15', 'Breastfed on the left for 15 minutes',
+  'Right breast and 40 ml formula', 'Wet and dirty diaper', 'I pumped 70 ml', 'Vitamin D', '35 ml breast milk, 30 ml formula and a wet diaper, half an hour ago', 'Note: a little spit-up after the feed'];
+function sayExamples() {
+  return `<div class="card" style="gap:4px"><h3 style="margin:0">Things you can say</h3><p class="fine" style="margin:0">Tap one to try it.</p>
+    <ul class="say-examples">${SAY_EXAMPLES.map(x => `<li><button class="link" type="button" data-act="sayTry" data-text="${esc(x)}">“${esc(x)}”</button></li>`).join('')}</ul>
+    <p class="fine" style="margin:0">Say several things at once if you like. Times like “at 3:15”, “4 to 6” or “20 minutes ago” work. Nothing is saved until you tap Save.${SpeechRec ? ' Your phone’s speech service turns your voice into text, and Snuggles only gets the text.' : ''}</p></div>`;
+}
+function sheetSpeak() {
+  sayRes = null;
+  openSheet('Speak to log', `
+    ${SpeechRec ? `<button class="btn primary big mic" id="micBtn" type="button" data-act="mic" aria-pressed="false" style="--c:var(--sleep)">${icon('mic')}<span id="micLabel">Tap and speak</span></button>` : ''}
+    <p class="say-note" id="micMsg" role="status" hidden></p>
+    <label class="field"><span>${SpeechRec ? 'What I heard (you can fix it)' : 'Type it, or tap the microphone on your keyboard'}</span>
+      <textarea id="sayText" rows="2" autocomplete="off" placeholder="Sleep from 4 pm to 6 pm"></textarea></label>
+    <div id="sayResult" style="display:grid;gap:12px">${sayExamples()}</div>`, 'var(--sleep)');
+}
+function sayPreview() {
+  const box = $('#sayResult'), ta = $('#sayText');
+  if (!box || !ta) return;
+  const text = ta.value.trim();
+  if (!text) { sayRes = null; box.innerHTML = sayExamples(); return; }
+  sayRes = sayParse(text);
+  sayRender();
+}
+function sayRender() {
+  const box = $('#sayResult'), r = sayRes;
+  if (!box || !r) return;
+  const name = S.settings.name || 'Baby';
+  const row = (it, i) => {
+    const rm = `<button class="btn small" type="button" data-act="sayRemove" data-i="${i}">Remove</button>`;
+    if (it.wake) {
+      const s = running('sleep');
+      return `<li style="--c:var(--sleep)">${icon('wake')}<span><b>Woke up</b><span class="d">${fmtWhen(it.at)}. Ends the sleep that started at ${fmtClock(s.start)} (${fmtDur(it.at - s.start)}).</span></span><span class="say-acts">${rm}</span></li>`;
+    }
+    const e = it.entry;
+    let [title, detail] = describe(e), when = it.timeSaid ? fmtWhen(e.start) : 'Now';
+    if (e.end == null) { title = { sleep: 'Start the sleep timer', nurse: `Start the breastfeeding timer, ${sideName(e.side)}`, pump: `Start the pumping timer, ${sideName(e.side)}` }[e.type]; detail = ''; when = it.timeSaid ? `From ${fmtWhen(e.start)}` : 'From now'; }
+    else if (e.type === 'sleep') { detail = ''; when = `${fmtWhen(e.start)} to ${fmtClock(e.end)}`; }
+    if (it.milkGuess) detail += ` Milk type wasn’t said, so it uses the last one.`;
+    const milkBtn = e.type === 'bottle' ? `<button class="btn small" type="button" data-act="sayMilk" data-i="${i}">${e.milk === 'breast' ? 'Make it formula' : 'Make it breast milk'}</button>` : '';
+    return `<li style="--c:${COLOR[e.type]}">${icon(TYPE_ICON[e.type])}<span><b>${esc(title)}</b><span class="d">${esc(when)}</span>${detail.trim() ? `<span class="d">${esc(detail.trim())}</span>` : ''}</span><span class="say-acts">${milkBtn}${rm}</span></li>`;
+  };
+  let h = '';
+  if (r.items.length) h += `<h3 style="margin:0">Check before saving</h3><ul class="say-list">${r.items.map(row).join('')}</ul>`;
+  h += r.probs.map(p => `<p class="say-note"><b>${esc(p)}</b></p>`).join('') + r.warn.map(w => `<p class="say-note">${esc(w)}</p>`).join('');
+  if (r.feedAt != null) h += `<label class="check"><input type="checkbox" id="endSleep" checked> ${esc(name)} is awake: end the sleep timer at ${fmtClock(r.feedAt)}</label>`;
+  if (r.items.length) h += `<button class="btn primary big" type="button" data-act="saySave" style="--c:var(--sleep)">Save ${r.items.length === 1 ? 'this entry' : `${r.items.length} entries`}</button>`;
+  box.innerHTML = h;
+}
+function saySoon(ms = 400) { clearTimeout(sayTimer); sayTimer = setTimeout(sayPreview, ms); }
+
+/* The microphone (only where the browser offers speech recognition). */
+const MIC_ERR = {
+  'not-allowed': 'Microphone access is blocked. Allow it for this site in your browser settings, or type instead.',
+  'service-not-allowed': 'Voice input isn’t available here. On iPhone, turn on Siri in Settings, or use the microphone on your keyboard.',
+  'no-speech': 'I didn’t hear anything. Tap the microphone and try again.',
+  'audio-capture': 'No microphone was found. You can type instead.',
+  network: 'Voice input needs an internet connection. You can type instead.',
+  aborted: ''
+};
+function micUI(on) {
+  const b = $('#micBtn'); if (!b) return;
+  b.setAttribute('aria-pressed', String(on));
+  $('#micLabel').textContent = on ? 'Listening… tap when done' : 'Tap and speak';
+}
+function micMsg(m) { const el = $('#micMsg'); if (el) { el.textContent = m; el.hidden = !m; } }
+function micToggle() {
+  if (rec) { try { rec.stop(); } catch (e) { } return; }
+  let r;
+  try { r = new SpeechRec(); } catch (e) { return micMsg(MIC_ERR['service-not-allowed']); }
+  rec = r;
+  r.lang = /^en/i.test(navigator.language || '') ? navigator.language : 'en-US';
+  r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+  r.onresult = ev => {
+    let txt = ''; for (let i = 0; i < ev.results.length; i++) txt += ev.results[i][0].transcript;
+    const ta = $('#sayText'); if (ta) { ta.value = txt.trim(); saySoon(250); }
+  };
+  r.onerror = ev => micMsg(MIC_ERR[ev.error] ?? 'I couldn’t hear that. Tap the microphone to try again, or type instead.');
+  r.onend = () => { if (rec === r) rec = null; micUI(false); sayPreview(); };
+  try { r.start(); micUI(true); micMsg(''); } catch (e) { rec = null; micMsg(MIC_ERR['service-not-allowed']); }
+}
+function micStop() { if (rec) { const r = rec; rec = null; try { r.abort(); } catch (e) { } } }
+sheet.addEventListener('close', micStop);
+
 /* ---------- 7. ACTIONS ---------- */
 function bank(e) { if (!e.paused && e.side && e.sideFrom) e[e.side] = (e[e.side] || 0) + Math.max(0, now() - e.sideFrom); e.sideFrom = now(); }
 function finishNurse(e) { bank(e); e.end = now(); e.lastSide = e.side; delete e.sideFrom; e.paused = false; }
@@ -1245,6 +1812,29 @@ const ACTIONS = {
   apptDone: el => { update(() => { const a = S.appts.find(x => x.id === el.dataset.id); if (a) a.done = true; }); sheetVisit(); },
   apptMeasure: el => { const a = S.appts.find(x => x.id === el.dataset.id); sheetEdit(null, 'growth'); if (a) { $('#editForm [name="start"]').value = toInput(Math.min(a.at, now())); editing.apptId = a.id; } },
 
+  openSpeak: () => sheetSpeak(),
+  mic: () => micToggle(),
+  sayTry: el => { micStop(); micUI(false); $('#sayText').value = el.dataset.text; sayPreview(); },
+  sayMilk: el => { const it = sayRes && sayRes.items[+el.dataset.i]; if (!it) return; it.entry.milk = it.entry.milk === 'breast' ? 'formula' : 'breast'; it.milkGuess = false; sayRender(); },
+  sayRemove: el => { if (!sayRes) return; sayRes.items.splice(+el.dataset.i, 1); if (!sayRes.items.some(it => it.entry && FEEDS.includes(it.entry.type))) sayRes.feedAt = null; sayRender(); },
+  saySave: () => {
+    const r = sayRes; if (!r || !r.items.length) return;
+    const box = $('#endSleep'), endAt = box && box.checked ? r.feedAt : null;
+    const first = r.items[0], msg = r.items.length > 1 ? `Saved ${r.items.length} entries` : first.wake ? 'Sleep saved' : `Saved: ${describe(first.entry)[0]}`;
+    micStop(); closeSheet();
+    const ids = [];
+    change(msg, () => {
+      for (const it of r.items) {
+        if (it.wake) { const s = running('sleep'); if (s) stopSleep(s, it.at); continue; }
+        const e = { ...clone(it.entry), id: uid() };
+        ids.push(e.id); S.entries.push(e);
+        if (e.type === 'bottle') { S.last.bottleMl = e.amountMl; S.last.milk = e.milk; }
+        if (e.type === 'pump') { if (e.amountMl) S.last.pumpMl = e.amountMl; S.last.pumpSide = e.side; }
+        if (e.type === 'med') S.last.meds = [e.name, ...(S.last.meds || []).filter(n => n !== e.name)].slice(0, 5);
+      }
+      if (endAt != null) { const s = running('sleep'); if (s) stopSleep(s, endAt); }
+    }, ids.length === 1 && r.items.length === 1 ? [{ label: 'Edit', fn: () => sheetEdit(ids[0]) }] : []);
+  },
   openMore: () => sheetMore(),
   openPast: () => sheetPast(),
   newEntry: el => sheetEdit(null, el.dataset.type),
@@ -1296,6 +1886,7 @@ document.addEventListener('click', e => {
   const fn = ACTIONS[el.dataset.act];
   if (fn) { e.preventDefault(); fn(el, e); }
 });
+document.addEventListener('input', e => { if (e.target.id === 'sayText') { micStop(); micUI(false); saySoon(); } });
 document.addEventListener('change', e => {
   const el = e.target;
   if (el.dataset.act === 'range') return ACTIONS.range(el);
@@ -1463,6 +2054,9 @@ function boot() {
   setInterval(() => { if (!document.hidden) syncNow(); }, 30000);                                                 // keep both phones current
   window.addEventListener('online', () => syncNow());
   renderSyncStatus(); syncNow();
+  /* "#speak" opens Speak to log (used by the app icon's long-press shortcut on Android). */
+  const openFromLink = () => { if (location.hash === '#speak') { history.replaceState(null, '', location.pathname + location.search); tab = 'home'; render(); sheetSpeak(); } };
+  openFromLink(); window.addEventListener('hashchange', openFromLink);
   window.addEventListener('storage', e => { if (e.key === KEY) { load(); render(); } });           // another tab changed data
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });   // ask the browser not to evict data
